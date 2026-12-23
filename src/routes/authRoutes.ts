@@ -4,6 +4,7 @@ const router = express.Router();
 const mongoose = require('mongoose');
 const authService = require('../services/authService');
 const adminAuthMiddleware = require('../common/middleware/admin-auth.middleware').default;
+const authMiddleware = require('../common/middleware/auth.middleware').default;
 const bookingDailyLimits = require('../services/bookingDailyLimits').default;
 const bookingHistoryService = require('../services/bookingHistoryService');
 const User = require('../schemas/user.schema').default;
@@ -225,6 +226,21 @@ router.get('/users', async (req, res) => {
   } catch (err) {
     const status = err.status || 500;
     res.status(status).json({ success: false, message: err.message || 'Failed to list users' });
+  }
+});
+
+// PATCH /api/auth/users/:userId/booking-count (protected) - set booking counters (user: own account, admin: any)
+router.patch('/users/:userId/booking-count', authMiddleware, async (req, res) => {
+  try {
+    const isOwner = String(req.user._id) === String(req.params.userId).toLowerCase();
+    if (!isOwner && req.auth.role !== 'admin') {
+      return res.status(403).json({ success: false, message: 'You can only update your own booking counts' });
+    }
+    const result = await authService.updateBookingCounts(req.params.userId, req.body);
+    res.json({ success: true, ...result });
+  } catch (err) {
+    const status = err.status || 500;
+    res.status(status).json({ success: false, message: err.message || 'Failed to update booking counts' });
   }
 });
 

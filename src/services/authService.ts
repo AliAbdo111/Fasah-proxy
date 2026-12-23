@@ -530,6 +530,50 @@ async function resetBookingCount(userId) {
   };
 }
 
+const BOOKING_COUNTER_FIELDS = [
+  'bookingCount',
+  'transitBookingCount',
+  'exitTransitBookingCount',
+  'importBookingCount',
+  'totalMonthlyTransitBookingCount',
+  'totalMonthlyExitTransitBookingCount',
+  'totalMonthlyImportBookingCount',
+  'paidExtraBookingsCount',
+  'paidExtraAmount'
+];
+
+/** Set booking counters to exact values. Only the fields sent are changed. */
+async function updateBookingCounts(userId, payload) {
+  const body = payload && typeof payload === 'object' ? payload : {};
+  const $set = {};
+  for (const field of BOOKING_COUNTER_FIELDS) {
+    const value = body[field];
+    if (value === undefined) continue;
+    const isAmount = field === 'paidExtraAmount';
+    const valid = typeof value === 'number' && value >= 0 && (isAmount ? Number.isFinite(value) : Number.isSafeInteger(value));
+    if (!valid) {
+      throw { status: 400, message: `${field} must be a non-negative ${isAmount ? 'number' : 'integer'}` };
+    }
+    $set[field] = value;
+  }
+  if (!Object.keys($set).length) {
+    throw { status: 400, message: `No counters provided. Allowed: ${BOOKING_COUNTER_FIELDS.join(', ')}` };
+  }
+  if (!/^[a-f0-9]{24}$/i.test(String(userId))) throw { status: 400, message: 'Invalid userId' };
+
+  // Roll over stale day/month first, so the new values are not wiped by the next sync.
+  await bookingDailyLimits.syncUserBookingDay(userId);
+  const user = await User.findByIdAndUpdate(userId, { $set }, { returnDocument: 'after', runValidators: true });
+  if (!user) throw { status: 404, message: 'User not found' };
+  return {
+    user: {
+      _id: user._id,
+      email: user.email,
+      ...bookingDailyLimits.bookingStatsPayload(user)
+    }
+  };
+}
+
 async function resetAllBookingCounts() {
   const today = bookingDailyLimits.bookingDayYmd();
   const result = await User.updateMany(
@@ -604,6 +648,7 @@ export { deactivateUser };
 export { updateUser };
 export { listUsers };
 export { resetBookingCount };
+export { updateBookingCounts };
 export { resetAllBookingCounts };
 export { verifyToken };
 export { assertAdminToken };
