@@ -574,6 +574,21 @@ async function updateBookingCounts(userId, payload) {
   };
 }
 
+/** Add one import booking to the daily, monthly and overall counters. */
+async function incrementImportBookingCount(userId) {
+  if (!/^[a-f0-9]{24}$/i.test(String(userId))) throw { status: 400, message: 'Invalid userId' };
+  await bookingDailyLimits.recordImportBookingSuccess(userId, null);
+  const user = await User.findById(userId);
+  if (!user) throw { status: 404, message: 'User not found' };
+  return {
+    user: {
+      _id: user._id,
+      email: user.email,
+      ...bookingDailyLimits.bookingStatsPayload(user)
+    }
+  };
+}
+
 async function resetAllBookingCounts() {
   const today = bookingDailyLimits.bookingDayYmd();
   const result = await User.updateMany(
@@ -649,6 +664,7 @@ export { updateUser };
 export { listUsers };
 export { resetBookingCount };
 export { updateBookingCounts };
+export { incrementImportBookingCount };
 export { resetAllBookingCounts };
 export { verifyToken };
 export { assertAdminToken };

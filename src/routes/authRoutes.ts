@@ -244,6 +244,21 @@ router.patch('/users/:userId/booking-count', authMiddleware, async (req, res) =>
   }
 });
 
+// POST /api/auth/users/:userId/import-booking-count/increment (protected) - add 1, no body (user: own account, admin: any)
+router.post('/users/:userId/import-booking-count/increment', authMiddleware, async (req, res) => {
+  try {
+    const isOwner = String(req.user._id) === String(req.params.userId).toLowerCase();
+    if (!isOwner && req.auth.role !== 'admin') {
+      return res.status(403).json({ success: false, message: 'You can only update your own booking counts' });
+    }
+    const result = await authService.incrementImportBookingCount(req.params.userId);
+    res.json({ success: true, ...result });
+  } catch (err) {
+    const status = err.status || 500;
+    res.status(status).json({ success: false, message: err.message || 'Failed to increment import booking count' });
+  }
+});
+
 // PATCH /api/auth/users/:userId/reset-booking-count (protected, admin only)
 router.patch('/users/:userId/reset-booking-count', async (req, res) => {
   try {
