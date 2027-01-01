@@ -463,63 +463,96 @@ async function updateUser(userId, payload = {}) {
   };
 }
 
-async function listUsers({ page = 1, limit = 20, q = '' } = {}) {
+function escapeRegex(value) {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+/** Mongo conditions for the admin users list filters. Unknown values are ignored. */
+function buildUserListConditions({ q, status, role, planType, feature }) {
+  const conditions = [];
+  const needle = String(q || '').trim();
+  if (needle) {
+    const match = { $regex: escapeRegex(needle), $options: 'i' };
+    conditions.push({ $or: [{ email: match }, { username: match }, { phone: match }] });
+  }
+  if (status === 'active') conditions.push({ isActive: true });
+  if (status === 'inactive') conditions.push({ isActive: false });
+  // Legacy documents can lack role/planType/features; match them by their effective default.
+  if (role === ROLE_ADMIN) conditions.push({ role: ROLE_ADMIN });
+  if (role === ROLE_USER) conditions.push({ role: { $ne: ROLE_ADMIN } });
+  if (planType === 'limited') conditions.push({ planType: { $nin: ['monthly_only', 'open'] } });
+  if (planType === 'monthly_only' || planType === 'open') conditions.push({ planType });
+  const featureName = typeof feature === 'string' ? feature.trim() : '';
+  if (featureName) {
+    conditions.push(
+      bookingDailyLimits.DEFAULT_USER_FEATURES.includes(featureName)
+        ? { $or: [{ features: featureName }, { features: null }] }
+        : { features: featureName }
+    );
+  }
+  return conditions;
+}
+
+/**
+ * Counters roll over lazily (on the user's next login/booking), so a stored value can
+ * belong to a previous day or month. Report those as 0, without writing to the database.
+ */
+function withCurrentCounters(user) {
+  const out = { ...user };
+  if (out.lastBookingCountDay !== bookingDailyLimits.bookingDayYmd()) {
+    for (const field of DAILY_COUNTER_FIELDS) out[field] = 0;
+  }
+  if (out.lastBookingCountMonth !== bookingDailyLimits.bookingDayYm()) {
+    for (const field of MONTHLY_COUNTER_FIELDS) out[field] = 0;
+  }
+  return out;
+}
+
+async function listUsers({ page = 1, limit = 20, q = '', status, role, planType, feature } = {}) {
   const pageNum = Math.max(parseInt(page, 10) || 1, 1);
   const limitNum = Math.min(Math.max(parseInt(limit, 10) || 20, 1), 200);
-  const filter = {};
-  if (q && String(q).trim()) {
-    const needle = String(q).trim();
-    filter.$or = [
-      { email: { $regex: needle, $options: 'i' } },
-      { username: { $regex: needle, $options: 'i' } },
-      { phone: { $regex: needle, $options: 'i' } }
-    ];
-  }
-  const [items, total] = await Promise.all([
+  const conditions = buildUserListConditions({ q, status, role, planType, feature });
+  const filter = conditions.length ? { $and: conditions } : {};
+  const [items, total, storedFeatures] = await Promise.all([
     User.find(filter)
       .select(
-        'email phone username role isActive servers bookingCount transitBookingCount importBookingCount totalMonthlyTransitBookingCount totalMonthlyImportBookingCount maxTransitBookingCount maxImportBookingCount lastBookingCountDay lastBookingCountMonth features emailVerified phoneVerified planType dailyLimitEnabled maxDailyBookings maxMonthlyBookings allowPaidExtra extraBookingPrice paidExtraBookingsCount paidExtraAmount packageName packagePriceSar subscriptionEndsAt createdAt updatedAt'
+        'email phone username role isActive servers bookingCount transitBookingCount exitTransitBookingCount importBookingCount totalMonthlyTransitBookingCount totalMonthlyExitTransitBookingCount totalMonthlyImportBookingCount maxTransitBookingCount maxImportBookingCount lastBookingCountDay lastBookingCountMonth features emailVerified phoneVerified planType dailyLimitEnabled maxDailyBookings maxMonthlyBookings allowPaidExtra extraBookingPrice paidExtraBookingsCount paidExtraAmount packageName packagePriceSar subscriptionEndsAt createdAt updatedAt'
         + ' proxyEnabled proxies +fasahToken fasahTokenUpdatedAt'
       )
       .sort({ createdAt: -1 })
       .skip((pageNum - 1) * limitNum)
       .limit(limitNum),
-    User.countDocuments(filter)
+    User.countDocuments(filter),
+    User.distinct('features')
   ]);
   const itemsOut = items.map((doc) => {
-    const o = doc.toObject();
+    const o = withCurrentCounters(doc.toObject());
     return {
       ...o,
       servers: normalizeServers(o.servers) ?? o.servers,
       ...bookingDailyLimits.bookingStatsPayload(o)
     };
   });
-  return { items: itemsOut, page: pageNum, limit: limitNum, total };
+  const features = [...new Set([...bookingDailyLimits.DEFAULT_USER_FEATURES, ...storedFeatures])]
+    .filter(Boolean)
+    .sort();
+  return { items: itemsOut, page: pageNum, limit: limitNum, total, features };
 }
 
-async function resetBookingCount(userId) {
-  const today = bookingDailyLimits.bookingDayYmd();
-  const user = await User.findByIdAndUpdate(
-    userId,
-    {
-      $set: {
-        bookingCount: 0,
-        transitBookingCount: 0,
-        exitTransitBookingCount: 0,
-        importBookingCount: 0,
-        totalMonthlyTransitBookingCount: 0,
-        totalMonthlyExitTransitBookingCount: 0,
-        totalMonthlyImportBookingCount: 0,
-        paidExtraBookingsCount: 0,
-        paidExtraAmount: 0,
-        lastBookingCountDay: today,
-        lastBookingCountMonth: bookingDailyLimits.bookingDayYm()
-      }
-    },
-    { new: true }
-  ).select(
-    'email role bookingCount transitBookingCount exitTransitBookingCount importBookingCount totalMonthlyTransitBookingCount totalMonthlyExitTransitBookingCount totalMonthlyImportBookingCount maxTransitBookingCount maxImportBookingCount lastBookingCountDay lastBookingCountMonth features planType dailyLimitEnabled maxDailyBookings maxMonthlyBookings allowPaidExtra extraBookingPrice paidExtraBookingsCount paidExtraAmount proxyEnabled proxies'
-  );
+/**
+ * Reset one user's counters.
+ * scope 'all' clears overall, daily and monthly counters; 'monthly' clears only the monthly ones.
+ */
+async function resetBookingCount(userId, scope = 'all') {
+  if (scope !== 'all' && scope !== 'monthly') {
+    throw { status: 400, message: 'scope must be all or monthly' };
+  }
+  if (!/^[a-f0-9]{24}$/i.test(String(userId))) throw { status: 400, message: 'Invalid userId' };
+  const $set = { lastBookingCountMonth: bookingDailyLimits.bookingDayYm() };
+  for (const field of scope === 'all' ? BOOKING_COUNTER_FIELDS : MONTHLY_COUNTER_FIELDS) $set[field] = 0;
+  if (scope === 'all') $set.lastBookingCountDay = bookingDailyLimits.bookingDayYmd();
+  await User.updateOne({ _id: userId }, { $set });
+  const user = await User.findById(userId);
   if (!user) throw { status: 404, message: 'User not found' };
   return {
     user: {
@@ -529,6 +562,17 @@ async function resetBookingCount(userId) {
     }
   };
 }
+
+const DAILY_COUNTER_FIELDS = ['transitBookingCount', 'exitTransitBookingCount', 'importBookingCount'];
+
+/** Same fields the automatic month rollover clears (see syncUserBookingDay). */
+const MONTHLY_COUNTER_FIELDS = [
+  'totalMonthlyTransitBookingCount',
+  'totalMonthlyExitTransitBookingCount',
+  'totalMonthlyImportBookingCount',
+  'paidExtraBookingsCount',
+  'paidExtraAmount'
+];
 
 const BOOKING_COUNTER_FIELDS = [
   'bookingCount',

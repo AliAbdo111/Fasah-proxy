@@ -220,8 +220,8 @@ router.get('/users', async (req, res) => {
   try {
     const token = req.headers['authorization'] || req.headers['x-auth-token'];
     // await authService.assertAdminToken(token);
-    const { page, limit, q } = req.query;
-    const result = await authService.listUsers({ page, limit, q });
+    const { page, limit, q, status, role, planType, feature } = req.query;
+    const result = await authService.listUsers({ page, limit, q, status, role, planType, feature });
     res.json({ success: true, ...result });
   } catch (err) {
     const status = err.status || 500;
@@ -260,11 +260,10 @@ router.post('/users/:userId/import-booking-count/increment', authMiddleware, asy
 });
 
 // PATCH /api/auth/users/:userId/reset-booking-count (protected, admin only)
-router.patch('/users/:userId/reset-booking-count', async (req, res) => {
+// body: { scope: 'all' | 'monthly' } — defaults to 'all'
+router.patch('/users/:userId/reset-booking-count', adminAuthMiddleware, async (req, res) => {
   try {
-    const token = req.headers['authorization'] || req.headers['x-auth-token'];
-    // await authService.assertAdminToken(token);
-    const result = await authService.resetBookingCount(req.params.userId);
+    const result = await authService.resetBookingCount(req.params.userId, req.body?.scope);
     res.json({ success: true, ...result });
   } catch (err) {
     const status = err.status || 500;
