@@ -33,6 +33,8 @@
     button.primary:hover:not(:disabled) { background: #185a92; }
     button.danger { background: var(--danger); border-color: var(--danger); color: #fff; }
     button.danger:hover:not(:disabled) { background: #8f1d17; }
+    button.delete-btn { border-color: #e0aaa6; color: var(--danger); }
+    button.delete-btn:hover:not(:disabled) { background: #f8e1df; }
     .topbar button:not(.primary) { background: transparent; border-color: #6d8599; color: #fff; }
     .topbar button:not(.primary):hover { background: #234661; }
     :focus-visible { outline: 3px solid #7ab5e3; outline-offset: 1px; }
@@ -44,7 +46,7 @@
     .table-wrap { overflow-x: auto; background: var(--surface); border: 1px solid var(--line); border-radius: 8px; }
     .table-wrap.loading { opacity: .55; }
     table { width: 100%; border-collapse: collapse; font-size: 13px; font-variant-numeric: tabular-nums; }
-    th, td { padding: 10px 12px; text-align: start; vertical-align: top; border-bottom: 1px solid var(--line); }
+    th, td { padding: 10px 9px; text-align: start; vertical-align: top; border-bottom: 1px solid var(--line); }
     th { background: var(--soft); color: var(--ink); font-size: 12px; white-space: nowrap; }
     tbody tr:last-child td { border-bottom: 0; }
     tbody tr:hover { background: #f7fafc; }
@@ -150,7 +152,7 @@
           <tr>
             <th>User</th>
             <th>Status</th>
-            <th>Plan</th>
+            <th style="min-width:118px">Plan</th>
             <th>Today</th>
             <th>This month</th>
             <th>All time</th>
@@ -176,6 +178,19 @@
   </main>
 
   <div id="toast" class="toast" popover="manual" role="alert"></div>
+
+  <dialog id="deleteDialog" class="narrow" aria-labelledby="deleteTitle">
+    <form id="deleteForm">
+      <h2 id="deleteTitle">Delete user</h2>
+      <p id="deleteEmail" class="muted"></p>
+      <p>They won't be able to log in again, and their bookings waiting in the queue will be cancelled. Booking history stays in the database, but you can't open it from this screen.</p>
+      <p class="warning">This can't be undone. To block access temporarily, set Active to false in Edit instead.</p>
+      <div class="dialog-actions">
+        <button type="button" id="cancelDeleteBtn" autofocus>Cancel</button>
+        <button type="submit" id="confirmDeleteBtn" class="danger">Delete user</button>
+      </div>
+    </form>
+  </dialog>
 
   <dialog id="resetDialog" class="narrow" aria-labelledby="resetTitle">
     <form id="resetForm">
@@ -705,7 +720,8 @@
           <td class="muted">Transit ${u.maxTransitBookingCount || 0}<br />Import ${u.maxImportBookingCount || 0}</td>
           <td>${features.map((f) => `<span class="chip">${esc(f)}</span>`).join('')}</td>
           <td class="actions-col"><button type="button" class="small-btn edit-btn" data-id="${esc(u._id)}" aria-label="Edit ${esc(u.username || u.email)}">Edit</button>
-            <button type="button" class="small-btn reset-btn" data-id="${esc(u._id)}" aria-label="Reset counters for ${esc(u.username || u.email)}">Reset</button></td>
+            <button type="button" class="small-btn reset-btn" data-id="${esc(u._id)}" aria-label="Reset counters for ${esc(u.username || u.email)}">Reset</button>
+            <button type="button" class="small-btn delete-btn" data-id="${esc(u._id)}" aria-label="Delete ${esc(u.username || u.email)}">Delete</button></td>
         </tr>`;
     }
 
@@ -768,6 +784,39 @@
     function reloadFromFirstPage() {
       currentPage = 1;
       return loadUsers();
+    }
+
+    let deleteTarget = null;
+
+    function openDelete(user) {
+      deleteTarget = user;
+      document.getElementById('deleteTitle').textContent = `Delete ${user.username || user.email}?`;
+      document.getElementById('deleteEmail').textContent = user.email;
+      document.getElementById('deleteDialog').showModal();
+    }
+
+    async function deleteUser(e) {
+      e.preventDefault();
+      const user = deleteTarget;
+      if (!user) return;
+      const button = document.getElementById('confirmDeleteBtn');
+      button.disabled = true;
+      try {
+        const res = await fetch(baseUrl + '/api/auth/users/' + encodeURIComponent(user._id), {
+          method: 'DELETE',
+          headers: authHeaders(false)
+        });
+        const data = await res.json();
+        if (!res.ok || !data.success) throw new Error(data.message || 'Delete user failed');
+        document.getElementById('deleteDialog').close();
+        await loadUsers();
+        const queued = data.cancelledQueueAppointments;
+        showOk(`${user.username || user.email} deleted.${queued ? ` Queued bookings cancelled: ${queued}.` : ''}`);
+      } catch (e2) {
+        showError(e2.message || 'Delete user failed');
+      } finally {
+        button.disabled = false;
+      }
     }
 
     let resetUser = null;
@@ -944,11 +993,16 @@
       loadUsers();
     });
     rows.addEventListener('click', (e) => {
-      const btn = e.target.closest('.edit-btn, .reset-btn');
+      const btn = e.target.closest('.edit-btn, .reset-btn, .delete-btn');
       const user = btn && usersById.get(btn.dataset.id);
       if (!user) return;
       if (btn.classList.contains('reset-btn')) openReset(user);
+      else if (btn.classList.contains('delete-btn')) openDelete(user);
       else openEdit(user);
+    });
+    document.getElementById('deleteForm').addEventListener('submit', deleteUser);
+    document.getElementById('cancelDeleteBtn').addEventListener('click', () => {
+      document.getElementById('deleteDialog').close();
     });
     document.getElementById('resetForm').addEventListener('change', updateResetButton);
     document.getElementById('resetForm').addEventListener('submit', resetCounters);
