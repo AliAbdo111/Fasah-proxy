@@ -3,7 +3,9 @@
 import crypto from 'crypto';
 import jwt from 'jsonwebtoken';
 import User from '../schemas/user.schema';
+import QueueAppointment from '../schemas/queue-appointment.schema';
 import bookingDailyLimits from './bookingDailyLimits';
+import { WATCHER_QUEUE_STATUSES } from './queueAppointmentShape';
 
 const JWT_SECRET = process.env.JWT_SECRET || 'your-jwt-secret-change-in-production';
 const JWT_EXPIRES_IN = process.env.JWT_EXPIRES_IN || '7d';
@@ -666,6 +668,27 @@ async function resendOtp(email) {
   return { otpForVerification: otp, expiresInMinutes: OTP_EXPIRY_MINUTES };
 }
 
+/**
+ * Permanently delete a user. Booking history is kept.
+ * Queue items the watcher could still book (failed ones are retried) are cancelled
+ * first: it books them without checking that their owner still exists.
+ */
+async function deleteUser(userId, requesterId) {
+  if (!/^[a-f0-9]{24}$/i.test(String(userId))) throw { status: 400, message: 'Invalid userId' };
+  if (String(userId).toLowerCase() === String(requesterId)) {
+    throw { status: 400, message: "You can't delete your own account" };
+  }
+  const user = await User.findById(userId).select('email');
+  if (!user) throw { status: 404, message: 'User not found' };
+
+  const cancelled = await QueueAppointment.updateMany(
+    { userId: user._id, status: { $in: WATCHER_QUEUE_STATUSES } },
+    { $set: { status: 'cancelled', lastError: 'User deleted' } }
+  );
+  await User.deleteOne({ _id: user._id });
+  return { user: { _id: user._id, email: user.email }, cancelledQueueAppointments: cancelled.modifiedCount };
+}
+
 function verifyToken(bearerToken) {
   const token = bearerToken && bearerToken.replace(/^Bearer\s+/i, '');
   if (!token) throw { status: 401, message: 'Token required' };
@@ -707,6 +730,7 @@ export { deactivateUser };
 export { updateUser };
 export { listUsers };
 export { resetBookingCount };
+export { deleteUser };
 export { updateBookingCounts };
 export { incrementImportBookingCount };
 export { resetAllBookingCounts };

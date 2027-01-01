@@ -259,6 +259,17 @@ router.post('/users/:userId/import-booking-count/increment', authMiddleware, asy
   }
 });
 
+// DELETE /api/auth/users/:userId (protected, admin only)
+router.delete('/users/:userId', adminAuthMiddleware, async (req, res) => {
+  try {
+    const result = await authService.deleteUser(req.params.userId, req.adminUser._id);
+    res.json({ success: true, ...result });
+  } catch (err) {
+    const status = err.status || 500;
+    res.status(status).json({ success: false, message: err.message || 'Failed to delete user' });
+  }
+});
+
 // PATCH /api/auth/users/:userId/reset-booking-count (protected, admin only)
 // body: { scope: 'all' | 'monthly' } — defaults to 'all'
 router.patch('/users/:userId/reset-booking-count', adminAuthMiddleware, async (req, res) => {
