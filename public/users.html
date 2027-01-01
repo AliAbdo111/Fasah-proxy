@@ -7,85 +7,218 @@
   <meta http-equiv="Pragma" content="no-cache" />
   <title>FASAH Proxy - Users</title>
   <style>
-    body { font-family: Arial, sans-serif; margin: 20px; }
-    h1 { margin-bottom: 8px; }
-    .toolbar { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-bottom: 12px; }
-    input, button, select, textarea { padding: 8px; }
-    table { width: 100%; border-collapse: collapse; font-size: 13px; }
-    th, td { border: 1px solid #ddd; padding: 6px; text-align: left; }
-    th { background: #f5f5f5; }
-    .muted { color: #666; font-size: 12px; }
-    .error { color: #b00020; margin: 8px 0; }
-    .ok { color: #0b6b2f; margin: 8px 0; }
-    .chip { display: inline-block; border: 1px solid #ccc; border-radius: 12px; padding: 2px 8px; margin-right: 4px; font-size: 11px; }
-    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 8px; }
-    .card { border: 1px solid #ddd; border-radius: 8px; padding: 12px; margin: 12px 0; background: #fafafa; }
-    .card h2 { margin: 0 0 8px 0; font-size: 17px; }
-    .hidden { display: none; }
-    .actions-col { white-space: nowrap; }
-    .small-btn { padding: 6px 8px; font-size: 12px; }
-    .tabs { display: flex; gap: 4px; margin: 0 0 12px 0; border-bottom: 1px solid #ccc; flex-wrap: wrap; }
-    .tab-btn {
-      border: 1px solid transparent;
-      border-bottom: none;
-      background: #e8e8e8;
-      padding: 8px 14px;
-      cursor: pointer;
-      border-radius: 6px 6px 0 0;
-      font-size: 14px;
+    :root {
+      --ink: #14304a; --text: #1c2b38; --muted: #566675; --paper: #f1f5f8; --surface: #fff;
+      --line: #d5dee5; --soft: #e8eef3; --accent: #1f6fb2; --danger: #b3261e;
+      --transit: #1f6fb2; --exit: #c97a00; --import: #15806a;
     }
-    .tab-btn:hover { background: #ddd; }
-    .tab-btn.active {
-      background: #fff;
-      border-color: #ccc;
-      border-bottom-color: #fff;
-      margin-bottom: -1px;
-      font-weight: 600;
-    }
-    .tab-panel { margin-top: 4px; }
-    .tab-panel.hidden { display: none; }
+    * { box-sizing: border-box; }
+    body { margin: 0; background: var(--paper); color: var(--text); font: 14px/1.45 system-ui, "Segoe UI", Ubuntu, "Noto Sans Arabic", sans-serif; }
+    h1, h2 { margin: 0; line-height: 1.2; }
+    h1 { font-size: 20px; } h2 { font-size: 18px; }
+    main { padding: 16px 20px 32px; }
+    .hidden, .tab-panel.hidden { display: none; }
+    .muted { color: var(--muted); font-size: 12px; }
     .mono { font-family: ui-monospace, Menlo, monospace; font-size: 11px; word-break: break-all; }
-    .bh-toolbar { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-bottom: 10px; }
-    .bh-meta { color: #555; font-size: 12px; margin-bottom: 8px; }
-    .bh-err { color: #b00020; font-size: 13px; margin-bottom: 8px; }
-    details.bh-json { margin: 4px 0; }
-    details.bh-json pre { margin: 4px 0 0 0; max-height: 200px; overflow: auto; background: #f0f0f0; padding: 6px; border-radius: 4px; }
+
+    .topbar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 12px 20px; background: var(--ink); color: #fff; }
+    .topbar h1 { margin-inline-end: auto; }
+
+    button, input, select { font: inherit; min-height: 36px; border-radius: 6px; }
+    input, select { width: 100%; padding: 6px 10px; border: 1px solid #aebcc8; background: #fff; color: inherit; }
+    button { padding: 6px 14px; border: 1px solid #aebcc8; background: #fff; color: var(--ink); font-weight: 600; cursor: pointer; white-space: nowrap; }
+    button:hover:not(:disabled) { background: var(--soft); }
+    button:disabled { opacity: .5; cursor: default; }
+    button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+    button.primary:hover:not(:disabled) { background: #185a92; }
+    button.danger { background: var(--danger); border-color: var(--danger); color: #fff; }
+    button.danger:hover:not(:disabled) { background: #8f1d17; }
+    .topbar button:not(.primary) { background: transparent; border-color: #6d8599; color: #fff; }
+    .topbar button:not(.primary):hover { background: #234661; }
+    :focus-visible { outline: 3px solid #7ab5e3; outline-offset: 1px; }
+    .small-btn { min-height: 32px; padding: 4px 12px; }
+    label { font-size: 12px; font-weight: 600; color: var(--muted); }
+    label > input, label > select { display: block; margin-top: 4px; font-size: 14px; font-weight: 400; color: var(--text); }
+
+    .filters { display: grid; grid-template-columns: minmax(220px, 2fr) repeat(4, minmax(120px, 1fr)) auto; gap: 12px; align-items: end; margin-bottom: 12px; }
+    .table-wrap { overflow-x: auto; background: var(--surface); border: 1px solid var(--line); border-radius: 8px; }
+    .table-wrap.loading { opacity: .55; }
+    table { width: 100%; border-collapse: collapse; font-size: 13px; font-variant-numeric: tabular-nums; }
+    th, td { padding: 10px 12px; text-align: start; vertical-align: top; border-bottom: 1px solid var(--line); }
+    th { background: var(--soft); color: var(--ink); font-size: 12px; white-space: nowrap; }
+    tbody tr:last-child td { border-bottom: 0; }
+    tbody tr:hover { background: #f7fafc; }
+    tr.inactive .who { color: var(--muted); }
+    .who strong { display: block; font-size: 14px; }
+    .who span { display: block; color: var(--muted); font-size: 12px; }
+    .num { font-size: 16px; font-weight: 700; }
+    .empty { padding: 40px 12px; text-align: center; color: var(--muted); }
+    .actions-col { text-align: end; white-space: nowrap; }
+
+    .badge { display: inline-block; border-radius: 4px; padding: 1px 7px; font-size: 12px; font-weight: 600; white-space: nowrap; }
+    .badge.on { background: #dcf1ea; color: #0e5e4d; }
+    .badge.off { background: #f8e1df; color: #8f1d17; }
+    .badge.role { background: var(--ink); color: #fff; }
+    .chip { display: inline-block; margin: 0 4px 4px 0; padding: 1px 7px; border-radius: 4px; background: var(--soft); font-size: 12px; white-space: nowrap; }
+
+    .kinds { display: flex; gap: 10px; margin-top: 4px; font-size: 12px; color: var(--muted); white-space: nowrap; }
+    .kinds b { color: var(--text); }
+    .kinds span::before { content: ""; display: inline-block; width: 8px; height: 8px; margin-inline-end: 4px; border-radius: 2px; background: var(--k); }
+    .k-transit { --k: var(--transit); } .k-exit { --k: var(--exit); } .k-import { --k: var(--import); }
+    .bar { display: flex; width: 200px; height: 7px; margin-top: 5px; border-radius: 4px; overflow: hidden; background: var(--soft); }
+    .bar i { background: var(--k); }
+    .over { color: var(--danger); }
+
+    .pager { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 12px; }
+    .pager #meta { margin-inline-end: auto; }
+    .pager label { display: flex; align-items: center; gap: 6px; }
+    .pager select { width: auto; margin: 0; }
+
+    dialog { width: min(1120px, calc(100vw - 32px)); max-height: calc(100dvh - 32px); padding: 20px; border: 0; border-radius: 10px; color: inherit; overflow: auto; }
+    dialog.narrow { width: min(520px, calc(100vw - 32px)); }
+    dialog::backdrop { background: rgb(20 48 74 / .55); }
+    .dialog-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 14px; }
+    .dialog-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 18px; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; align-items: end; }
+    .grid .wide { grid-column: 1 / -1; }
+    .section-title { margin: 6px 0 0; color: var(--ink); font-size: 14px; font-weight: 700; }
+    .choice { display: flex; gap: 10px; margin-top: 10px; padding: 12px; border: 1px solid var(--line); border-radius: 8px; font-size: 13px; font-weight: 400; cursor: pointer; }
+    .choice:has(:checked) { border-color: var(--accent); background: #eef6fc; }
+    .choice input { flex: none; width: 18px; min-height: 18px; height: 18px; margin: 1px 0 0; }
+    .choice strong { display: block; color: var(--text); font-size: 14px; }
+    .warning { margin: 14px 0 0; color: var(--danger); font-weight: 600; }
+
+    .tabs { display: flex; gap: 4px; margin-bottom: 16px; border-bottom: 1px solid var(--line); }
+    .tab-btn { border: 0; border-bottom: 3px solid transparent; border-radius: 0; background: none; color: var(--muted); }
+    .tab-btn.active { border-bottom-color: var(--accent); color: var(--ink); }
+    .bh-toolbar { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 10px; align-items: end; margin-bottom: 10px; }
+    .bh-meta { color: var(--muted); font-size: 12px; margin-bottom: 8px; }
+    .bh-err { color: var(--danger); margin-bottom: 8px; }
+    details.bh-json pre { max-height: 200px; min-width: 260px; overflow: auto; margin: 4px 0 0; padding: 6px; border-radius: 4px; background: var(--paper); white-space: pre-wrap; }
+
+    .toast { position: fixed; inset: auto 20px 20px auto; max-width: min(420px, calc(100vw - 40px)); margin: 0; padding: 12px 16px; border: 0; border-radius: 8px; background: #0e5e4d; color: #fff; font-weight: 600; }
+    .toast.error { background: var(--danger); }
+
+    @media (max-width: 900px) {
+      .filters { grid-template-columns: 1fr 1fr; }
+      .filters .search { grid-column: 1 / -1; }
+      main { padding: 12px; }
+    }
   </style>
 </head>
 <body>
-  <h1>Users</h1>
-  <div class="toolbar">
-    <label>Search <input id="q" placeholder="email / username / phone" /></label>
-    <label>Page <input id="page" type="number" min="1" value="1" style="width:80px" /></label>
-    <label>Limit <input id="limit" type="number" min="1" max="200" value="20" style="width:90px" /></label>
-    <button id="openAddBtn">Add User</button>
-    <button id="loadBtn">Load</button>
-    <button id="logoutBtn">Logout</button>
-  </div>
-  <div id="meta" class="muted"></div>
-  <div id="err" class="error"></div>
-  <div id="ok" class="ok"></div>
+  <header class="topbar">
+    <h1>Users</h1>
+    <button type="button" id="openAddBtn" class="primary">Add user</button>
+    <button type="button" id="logoutBtn">Log out</button>
+  </header>
 
-  <div class="card hidden" id="addCard">
-    <h2>Add User</h2>
+  <main>
+    <form class="filters" id="filters">
+      <label class="search">Search <input id="q" type="search" placeholder="Email, username or phone" /></label>
+      <label>Status
+        <select id="fStatus">
+          <option value="">All</option>
+          <option value="active">Active</option>
+          <option value="inactive">Inactive</option>
+        </select>
+      </label>
+      <label>Role
+        <select id="fRole">
+          <option value="">All</option>
+          <option value="user">User</option>
+          <option value="admin">Admin</option>
+        </select>
+      </label>
+      <label>Plan
+        <select id="fPlan">
+          <option value="">All</option>
+          <option value="limited">Limited</option>
+          <option value="monthly_only">Monthly only</option>
+          <option value="open">Open</option>
+        </select>
+      </label>
+      <label>Feature
+        <select id="fFeature"><option value="">All</option></select>
+      </label>
+      <button type="button" id="clearFiltersBtn">Clear filters</button>
+    </form>
+
+    <div class="table-wrap" id="usersTable">
+      <table>
+        <thead>
+          <tr>
+            <th>User</th>
+            <th>Status</th>
+            <th>Plan</th>
+            <th>Today</th>
+            <th>This month</th>
+            <th>All time</th>
+            <th>Daily max</th>
+            <th>Features</th>
+            <th><span class="muted">Actions</span></th>
+          </tr>
+        </thead>
+        <tbody id="rows"></tbody>
+      </table>
+    </div>
+
+    <div class="pager">
+      <div id="meta" class="muted" role="status"></div>
+      <label>Rows
+        <select id="limit">
+          <option>20</option><option selected>30</option><option>50</option><option>100</option><option>200</option>
+        </select>
+      </label>
+      <button type="button" id="prevPageBtn" class="small-btn">Previous</button>
+      <button type="button" id="nextPageBtn" class="small-btn">Next</button>
+    </div>
+  </main>
+
+  <div id="toast" class="toast" popover="manual" role="alert"></div>
+
+  <dialog id="resetDialog" class="narrow" aria-labelledby="resetTitle">
+    <form id="resetForm">
+      <h2 id="resetTitle">Reset counters</h2>
+      <label class="choice">
+        <input type="radio" name="resetScope" value="monthly" checked />
+        <span><strong>Monthly counters only</strong>This month's transit, exit and import bookings, plus paid extra count and amount.</span>
+      </label>
+      <label class="choice">
+        <input type="radio" name="resetScope" value="all" />
+        <span><strong>All counters</strong>Monthly counters, today's counters and the all-time booking count.</span>
+      </label>
+      <p class="warning">This can't be undone. Booking history is kept.</p>
+      <div class="dialog-actions">
+        <button type="button" id="cancelResetBtn">Cancel</button>
+        <button type="submit" id="confirmResetBtn" class="danger">Reset monthly counters</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="addCard" class="narrow" aria-labelledby="addTitle">
+    <h2 id="addTitle" style="margin-bottom:14px">Add user</h2>
     <form id="addForm" class="grid">
       <label>Email <input id="addEmail" type="email" required /></label>
       <label>Password <input id="addPassword" type="password" minlength="6" required /></label>
       <label>Username <input id="addUsername" /></label>
       <label>Phone <input id="addPhone" /></label>
-      <div>
-        <button type="submit">Create User</button>
+      <div class="dialog-actions wide">
         <button type="button" id="cancelAddBtn">Cancel</button>
+        <button type="submit" class="primary">Add user</button>
       </div>
     </form>
-  </div>
+  </dialog>
 
-  <div class="card hidden" id="editCard">
-    <h2>Edit User</h2>
+  <dialog id="editCard" aria-labelledby="editTitle">
+    <div class="dialog-head">
+      <h2 id="editTitle">Edit user</h2>
+      <button type="button" id="cancelEditBtn">Close</button>
+    </div>
     <input id="editUserId" type="hidden" autocomplete="off" />
     <div class="tabs" role="tablist">
       <button type="button" class="tab-btn active" id="tabBtnProfile" data-tab="profile" role="tab" aria-selected="true">Profile</button>
-      <button type="button" class="tab-btn" id="tabBtnHistory" data-tab="history" role="tab" aria-selected="false">Booking History</button>
+      <button type="button" class="tab-btn" id="tabBtnHistory" data-tab="history" role="tab" aria-selected="false">Booking history</button>
     </div>
 
     <div id="tabPanelProfile" class="tab-panel" role="tabpanel">
@@ -127,7 +260,7 @@
           </select>
         </label>
         <label>Extra Booking Price <input id="editExtraBookingPrice" type="number" min="0" step="0.01" /></label>
-        <label style="grid-column: 1 / -1; font-weight: 700;">Package / subscription</label>
+        <h3 class="section-title wide">Package and subscription</h3>
         <label>Package name <input id="editPackageName" placeholder="e.g. باقة 800" /></label>
         <label>Package price (SAR) <input id="editPackagePriceSar" type="number" min="0" step="1" /></label>
         <label>Subscription ends <input id="editSubscriptionEndsAt" type="datetime-local" /></label>
@@ -139,17 +272,16 @@
           <input id="editFeatures" />
         </label>
         <div>
-          <button type="submit">Save Changes</button>
-          <button type="button" id="cancelEditBtn">Cancel</button>
+          <button type="submit" class="primary">Save changes</button>
         </div>
       </form>
       <hr style="margin: 12px 0; border: none; border-top: 1px solid #e5e5e5;" />
       <form id="setPasswordForm" class="grid">
-        <label style="grid-column: 1 / -1; font-weight: 700;">Set User Password</label>
+        <h3 class="section-title wide">Set user password</h3>
         <label>New Password <input id="setPasswordNew" type="password" minlength="6" required /></label>
         <label>Confirm Password <input id="setPasswordConfirm" type="password" minlength="6" required /></label>
         <div>
-          <button type="submit">Update Password</button>
+          <button type="submit">Update password</button>
         </div>
       </form>
     </div>
@@ -157,7 +289,7 @@
     <div id="tabPanelHistory" class="tab-panel hidden" role="tabpanel">
       <p class="muted" style="margin-top:0">Booking attempts logged for this user (transit / import create calls).</p>
       <div class="bh-toolbar">
-        <label>Search <input id="bhQ" placeholder="endpoint / message" style="min-width:180px" /></label>
+        <label>Search <input id="bhQ" placeholder="endpoint / message" /></label>
         <label>Kind
           <select id="bhKind">
             <option value="">All</option>
@@ -185,13 +317,14 @@
         </label>
         <label>From <input id="bhFromDate" type="date" /></label>
         <label>To <input id="bhToDate" type="date" /></label>
-        <label>Page <input id="bhPage" type="number" min="1" value="1" style="width:72px" /></label>
-        <label>Limit <input id="bhLimit" type="number" min="1" max="200" value="20" style="width:72px" /></label>
+        <label>Page <input id="bhPage" type="number" min="1" value="1" /></label>
+        <label>Limit <input id="bhLimit" type="number" min="1" max="200" value="20" /></label>
         <button type="button" id="bhLoadBtn" class="small-btn">Load history</button>
-        <button type="button" id="bhExportBtn" class="small-btn">Download Excel (CSV)</button>
+        <button type="button" id="bhExportBtn" class="small-btn">Download CSV</button>
       </div>
       <div id="bhMeta" class="bh-meta"></div>
       <div id="bhErr" class="bh-err"></div>
+      <div class="table-wrap">
       <table>
         <thead>
           <tr>
@@ -208,35 +341,13 @@
         </thead>
         <tbody id="bhRows"></tbody>
       </table>
-      <div class="bh-toolbar" style="margin-top:10px">
+      </div>
+      <div class="dialog-actions">
         <button type="button" id="bhPrevBtn" class="small-btn">Previous page</button>
         <button type="button" id="bhNextBtn" class="small-btn">Next page</button>
       </div>
     </div>
-  </div>
-
-  <table>
-    <thead>
-      <tr>
-        <th>Actions</th>
-        <th>Email</th>
-        <th>Username</th>
-        <th>Phone</th>
-        <th>Active</th>
-        <th>Role</th>
-        <th>Booking Count</th>
-        <th>Total Daily Bookings</th>
-        <th>Plan</th>
-        <th>Package</th>
-        <th>Monthly Cap</th>
-        <th>Paid Extra</th>
-        <th>Daily Max Bookings</th>
-        <th>Monthly Bookings</th>
-        <th>Features</th>
-      </tr>
-    </thead>
-    <tbody id="rows"></tbody>
-  </table>
+  </dialog>
 
   <script>
     (function stripCacheBustParam() {
@@ -257,8 +368,10 @@
 
     const usersById = new Map();
     const rows = document.getElementById('rows');
-    const err = document.getElementById('err');
-    const ok = document.getElementById('ok');
+    const toast = document.getElementById('toast');
+    let currentPage = 1;
+    let loadSeq = 0;
+    let toastTimer;
     const meta = document.getElementById('meta');
     const addCard = document.getElementById('addCard');
     const editCard = document.getElementById('editCard');
@@ -290,15 +403,20 @@
       }
     }
 
-    function showError(message) {
-      ok.textContent = '';
-      err.textContent = message || '';
+    // A popover stays visible above an open dialog.
+    function showToast(message, isError) {
+      clearTimeout(toastTimer);
+      if (toast.matches(':popover-open')) toast.hidePopover();
+      if (!message) return;
+      toast.textContent = message;
+      toast.classList.toggle('error', isError);
+      toast.showPopover();
+      toastTimer = setTimeout(() => toast.hidePopover(), isError ? 8000 : 4000);
     }
 
-    function showOk(message) {
-      err.textContent = '';
-      ok.textContent = message || '';
-    }
+    function showError(message) { showToast(message, true); }
+
+    function showOk(message) { showToast(message, false); }
 
     function authHeaders(includeJson) {
       const h = {
@@ -317,17 +435,14 @@
       return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
     }
 
-    function formatPackageSummary(u) {
-      const parts = [];
-      if (u.packageName) parts.push(String(u.packageName));
-      if (u.packagePriceSar != null && Number(u.packagePriceSar) > 0) {
-        parts.push(`${u.packagePriceSar} SAR`);
-      }
-      if (u.subscriptionEndsAt) {
-        const d = new Date(u.subscriptionEndsAt);
-        if (!Number.isNaN(d.getTime())) parts.push(`ends ${d.toLocaleString()}`);
-      }
-      return parts.length ? parts.join(' · ') : '—';
+    /** <bdi> keeps an Arabic package name from reordering the price next to it. */
+    function packageHtml(u) {
+      const lines = [];
+      if (u.packageName) lines.push(`<bdi>${esc(u.packageName)}</bdi>`);
+      if (Number(u.packagePriceSar) > 0) lines.push(`${esc(u.packagePriceSar)} SAR`);
+      const ends = u.subscriptionEndsAt ? new Date(u.subscriptionEndsAt) : null;
+      if (ends && !Number.isNaN(ends.getTime())) lines.push(`Ends ${esc(ends.toLocaleString())}`);
+      return lines.map((line) => `<div class="muted">${line}</div>`).join('');
     }
 
     function safeJsonPreview(obj, maxLen) {
@@ -420,6 +535,9 @@
         meta.textContent = `Page ${data.page} of ${Math.max(1, Math.ceil(total / limit))} | Limit ${data.limit} | Total ${total}`;
         updateBhPaginationButtons(total, data.page, data.limit);
 
+        if (!items.length) {
+          tbody.innerHTML = '<tr><td colspan="9" class="empty">No bookings match.</td></tr>';
+        }
         for (const row of items) {
           const when = row.createdAt
             ? new Date(row.createdAt).toLocaleString()
@@ -499,7 +617,7 @@
     }
 
     function openEdit(u) {
-      addCard.classList.add('hidden');
+      document.getElementById('editTitle').textContent = `Edit ${u.username || u.email}`;
       document.getElementById('editUserId').value = u._id;
       document.getElementById('editEmail').value = u.email || '';
       document.getElementById('editUsername').value = u.username || '';
@@ -535,67 +653,164 @@
       if (bhRows) bhRows.innerHTML = '';
       if (bhMeta) bhMeta.textContent = '';
       bhSetError('');
-      editCard.classList.remove('hidden');
       setEditTab('profile');
-      editCard.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      editCard.showModal();
+      editCard.scrollTop = 0;
+    }
+
+    const PLAN_LABELS = { limited: 'Limited', monthly_only: 'Monthly only', open: 'Open' };
+
+    function kindsHtml(transit, exit, imported) {
+      return `<div class="kinds">
+        <span class="k-transit">Transit <b>${Number(transit) || 0}</b></span>
+        <span class="k-exit">Exit <b>${Number(exit) || 0}</b></span>
+        <span class="k-import">Import <b>${Number(imported) || 0}</b></span>
+      </div>`;
+    }
+
+    function monthHtml(u) {
+      const transit = u.totalMonthlyTransitBookingCount || 0;
+      const exit = u.totalMonthlyExitTransitBookingCount || 0;
+      const imported = u.totalMonthlyImportBookingCount || 0;
+      const used = u.totalMonthlyBookings || 0;
+      const cap = u.maxMonthlyBookings || 0;
+      // Open plans are never blocked by the cap, so a usage bar would be misleading.
+      const capped = u.planType !== 'open';
+      const scale = Math.max(cap, used, 1);
+      const part = (cls, n) => (n ? `<i class="${cls}" style="width:${(n / scale) * 100}%"></i>` : '');
+      const bar = capped
+        ? `<div class="bar">${part('k-transit', transit)}${part('k-exit', exit)}${part('k-import', imported)}</div>`
+        : '';
+      const note = capped ? `of ${cap}` : `cap ${cap}, not applied`;
+      return `<span class="num${capped && used >= cap ? ' over' : ''}">${used}</span> <span class="muted">${note}</span>
+        ${bar}${kindsHtml(transit, exit, imported)}`;
+    }
+
+    function userRowHtml(u) {
+      const features = Array.isArray(u.features) ? u.features : [];
+      const extra = u.allowPaidExtra
+        ? `Paid extra at ${u.extraBookingPrice || 0} SAR, ${u.paidExtraBookingsCount || 0} used`
+        : u.paidExtraBookingsCount
+          ? `Paid extra off, ${u.paidExtraBookingsCount} used`
+          : '';
+      return `
+        <tr class="${u.isActive ? '' : 'inactive'}">
+          <td class="who"><strong>${esc(u.username || u.email)}</strong><span>${esc(u.email)}</span><span>${esc(u.phone || '')}</span></td>
+          <td><span class="badge ${u.isActive ? 'on' : 'off'}">${u.isActive ? 'Active' : 'Inactive'}</span>${u.role === 'admin' ? ' <span class="badge role">Admin</span>' : ''}</td>
+          <td>${esc(PLAN_LABELS[u.planType] || u.planType || 'Limited')}${u.dailyLimitEnabled ? ', daily limit on' : ''}
+            ${packageHtml(u)}${extra ? `<div class="muted">${esc(extra)}</div>` : ''}</td>
+          <td><span class="num">${u.totalDailyBookings || 0}</span>${kindsHtml(u.transitBookingCount, u.exitTransitBookingCount, u.importBookingCount)}</td>
+          <td>${monthHtml(u)}</td>
+          <td><span class="num">${u.bookingCount || 0}</span></td>
+          <td class="muted">Transit ${u.maxTransitBookingCount || 0}<br />Import ${u.maxImportBookingCount || 0}</td>
+          <td>${features.map((f) => `<span class="chip">${esc(f)}</span>`).join('')}</td>
+          <td class="actions-col"><button type="button" class="small-btn edit-btn" data-id="${esc(u._id)}" aria-label="Edit ${esc(u.username || u.email)}">Edit</button>
+            <button type="button" class="small-btn reset-btn" data-id="${esc(u._id)}" aria-label="Reset counters for ${esc(u.username || u.email)}">Reset</button></td>
+        </tr>`;
+    }
+
+    function syncFeatureOptions(features) {
+      const select = document.getElementById('fFeature');
+      const selected = select.value;
+      const names = [...new Set([...(features || []), selected])].filter(Boolean);
+      select.innerHTML = '<option value="">All</option>' + names.map((f) => `<option value="${esc(f)}">${esc(f)}</option>`).join('');
+      select.value = selected;
     }
 
     async function loadUsers() {
-      showError('');
-      rows.innerHTML = '';
-      usersById.clear();
-      const q = document.getElementById('q').value.trim();
-      const page = document.getElementById('page').value || '1';
-      const limit = document.getElementById('limit').value || '20';
-
+      const seq = ++loadSeq;
+      const wrap = document.getElementById('usersTable');
+      const limit = Number(inputVal('limit')) || 30;
       const url = new URL(baseUrl + '/api/auth/users');
-      url.searchParams.set('page', page);
-      url.searchParams.set('limit', limit);
-      if (q) url.searchParams.set('q', q);
+      const params = {
+        page: currentPage,
+        limit,
+        q: inputVal('q').trim(),
+        status: inputVal('fStatus'),
+        role: inputVal('fRole'),
+        planType: inputVal('fPlan'),
+        feature: inputVal('fFeature')
+      };
+      for (const [key, value] of Object.entries(params)) {
+        if (value) url.searchParams.set(key, String(value));
+      }
+      const filtered = Boolean(params.q || params.status || params.role || params.planType || params.feature);
 
+      wrap.classList.add('loading');
       try {
-        const res = await fetch(url, {
-          headers: authHeaders(false)
+        const res = await fetch(url, { headers: authHeaders(false) });
+        const data = await res.json();
+        if (seq !== loadSeq) return; // a newer search already replaced this one
+        if (!res.ok || !data.success) throw new Error(data.message || 'Failed to load users');
+
+        const items = data.items || [];
+        const pages = Math.max(1, Math.ceil(data.total / data.limit));
+        if (!items.length && currentPage > pages) {
+          currentPage = pages;
+          return loadUsers();
+        }
+        usersById.clear();
+        for (const u of items) usersById.set(u._id, u);
+        syncFeatureOptions(data.features);
+        rows.innerHTML = items.length
+          ? items.map(userRowHtml).join('')
+          : `<tr><td colspan="9" class="empty">${filtered ? 'No users match these filters. Clear the filters to see everyone.' : 'No users yet. Add the first one.'}</td></tr>`;
+        meta.textContent = `${data.total} ${data.total === 1 ? 'user' : 'users'}, page ${data.page} of ${pages}`;
+        document.getElementById('prevPageBtn').disabled = data.page <= 1;
+        document.getElementById('nextPageBtn').disabled = data.page >= pages;
+      } catch (e) {
+        if (seq === loadSeq) showError(e.message || 'Load failed');
+      } finally {
+        if (seq === loadSeq) wrap.classList.remove('loading');
+      }
+    }
+
+    function reloadFromFirstPage() {
+      currentPage = 1;
+      return loadUsers();
+    }
+
+    let resetUser = null;
+
+    function openReset(user) {
+      resetUser = user;
+      document.getElementById('resetForm').reset();
+      updateResetButton();
+      document.getElementById('resetTitle').textContent = `Reset counters for ${user.username || user.email}`;
+      document.getElementById('resetDialog').showModal();
+    }
+
+    function selectedResetScope() {
+      return document.querySelector('input[name="resetScope"]:checked').value;
+    }
+
+    function updateResetButton() {
+      document.getElementById('confirmResetBtn').textContent =
+        selectedResetScope() === 'all' ? 'Reset all counters' : 'Reset monthly counters';
+    }
+
+    async function resetCounters(e) {
+      e.preventDefault();
+      const user = resetUser;
+      if (!user) return;
+      const scope = selectedResetScope();
+      const button = document.getElementById('confirmResetBtn');
+      button.disabled = true;
+      try {
+        const res = await fetch(baseUrl + '/api/auth/users/' + encodeURIComponent(user._id) + '/reset-booking-count', {
+          method: 'PATCH',
+          headers: authHeaders(true),
+          body: JSON.stringify({ scope })
         });
         const data = await res.json();
-        if (!res.ok || !data.success) {
-          throw new Error(data.message || 'Failed to load users');
-        }
-
-        meta.textContent = `Page ${data.page} | Limit ${data.limit} | Total ${data.total}`;
-        for (const u of data.items || []) {
-          usersById.set(u._id, u);
-          const features = Array.isArray(u.features) ? u.features : [];
-          const chips = features.map((f) => `<span class="chip">${esc(f)}</span>`).join('');
-          rows.insertAdjacentHTML('beforeend', `
-            <tr>
-              <td class="actions-col"><button class="small-btn edit-btn" data-id="${esc(u._id)}">Edit</button></td>
-              <td>${esc(u.email)}</td>
-              <td>${esc(u.username || '')}</td>
-              <td>${esc(u.phone || '')}</td>
-              <td>${u.isActive ? 'Yes' : 'No'}</td>
-              <td>${esc(u.role === 'admin' ? 'admin' : 'user')}</td>
-              <td>${u.bookingCount || 0}</td>
-              <td>Transit: ${u.transitBookingCount || 0} / Exit: ${u.exitTransitBookingCount || 0} / Import: ${u.importBookingCount || 0} / Sum: ${u.totalDailyBookings || 0}</td>
-              <td>${esc(u.planType || 'limited')}${u.dailyLimitEnabled ? ' (daily on)' : ''}</td>
-              <td class="muted" style="font-size:12px">${esc(formatPackageSummary(u))}</td>
-              <td>${u.totalMonthlyBookings || 0} / ${u.maxMonthlyBookings || 0}</td>
-              <td>${u.allowPaidExtra ? 'Yes (' + (u.extraBookingPrice || 0) + ')' : 'No'} / Used: ${u.paidExtraBookingsCount || 0}</td>
-              <td>Transit: ${u.maxTransitBookingCount || 0} / Import: ${u.maxImportBookingCount || 0}</td>
-              <td>Transit: ${u.totalMonthlyTransitBookingCount || 0} / Exit: ${u.totalMonthlyExitTransitBookingCount || 0} / Import: ${u.totalMonthlyImportBookingCount || 0}</td>
-              <td>${chips}</td>
-            </tr>
-          `);
-        }
-        document.querySelectorAll('.edit-btn').forEach((btn) => {
-          btn.addEventListener('click', () => {
-            const id = btn.getAttribute('data-id');
-            const user = usersById.get(id);
-            if (user) openEdit(user);
-          });
-        });
-      } catch (e) {
-        showError(e.message || 'Load failed');
+        if (!res.ok || !data.success) throw new Error(data.message || 'Reset counters failed');
+        document.getElementById('resetDialog').close();
+        await loadUsers();
+        showOk(`${scope === 'all' ? 'All counters' : 'Monthly counters'} reset for ${user.username || user.email}.`);
+      } catch (e2) {
+        showError(e2.message || 'Reset counters failed');
+      } finally {
+        button.disabled = false;
       }
     }
 
@@ -611,14 +826,14 @@
       try {
         const res = await fetch(baseUrl + '/api/auth/register', {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          headers: authHeaders(true),
           body: JSON.stringify(payload)
         });
         const data = await res.json();
         if (!res.ok || !data.success) throw new Error(data.message || 'Create user failed');
         document.getElementById('addForm').reset();
-        addCard.classList.add('hidden');
-        showOk('User created successfully.');
+        addCard.close();
+        showOk('User added.');
         await loadUsers();
       } catch (e2) {
         showError(e2.message || 'Create user failed');
@@ -666,8 +881,8 @@
         });
         const data = await res.json();
         if (!res.ok || !data.success) throw new Error(data.message || 'Update user failed');
-        editCard.classList.add('hidden');
-        showOk('User updated successfully.');
+        editCard.close();
+        showOk('Changes saved.');
         await loadUsers();
       } catch (e2) {
         showError(e2.message || 'Update user failed');
@@ -702,21 +917,53 @@
       }
     }
 
-    document.getElementById('loadBtn').addEventListener('click', loadUsers);
-    document.getElementById('openAddBtn').addEventListener('click', () => {
-      editCard.classList.add('hidden');
-      addCard.classList.remove('hidden');
-      addCard.scrollIntoView({ behavior: 'smooth', block: 'start' });
-      document.getElementById('addEmail').focus();
+    let searchTimer;
+    document.getElementById('q').addEventListener('input', () => {
+      clearTimeout(searchTimer);
+      searchTimer = setTimeout(reloadFromFirstPage, 300);
     });
+    for (const id of ['fStatus', 'fRole', 'fPlan', 'fFeature', 'limit']) {
+      document.getElementById(id).addEventListener('change', reloadFromFirstPage);
+    }
+    document.getElementById('filters').addEventListener('submit', (e) => {
+      e.preventDefault();
+      clearTimeout(searchTimer);
+      reloadFromFirstPage();
+    });
+    document.getElementById('clearFiltersBtn').addEventListener('click', () => {
+      clearTimeout(searchTimer);
+      document.getElementById('filters').reset();
+      reloadFromFirstPage();
+    });
+    document.getElementById('prevPageBtn').addEventListener('click', () => {
+      currentPage = Math.max(1, currentPage - 1);
+      loadUsers();
+    });
+    document.getElementById('nextPageBtn').addEventListener('click', () => {
+      currentPage += 1;
+      loadUsers();
+    });
+    rows.addEventListener('click', (e) => {
+      const btn = e.target.closest('.edit-btn, .reset-btn');
+      const user = btn && usersById.get(btn.dataset.id);
+      if (!user) return;
+      if (btn.classList.contains('reset-btn')) openReset(user);
+      else openEdit(user);
+    });
+    document.getElementById('resetForm').addEventListener('change', updateResetButton);
+    document.getElementById('resetForm').addEventListener('submit', resetCounters);
+    document.getElementById('cancelResetBtn').addEventListener('click', () => {
+      document.getElementById('resetDialog').close();
+    });
+    document.getElementById('openAddBtn').addEventListener('click', () => addCard.showModal());
     document.getElementById('addForm').addEventListener('submit', addUser);
     document.getElementById('cancelAddBtn').addEventListener('click', () => {
-      addCard.classList.add('hidden');
+      addCard.close();
     });
     document.getElementById('editForm').addEventListener('submit', saveEdit);
     document.getElementById('setPasswordForm').addEventListener('submit', setUserPassword);
     document.getElementById('cancelEditBtn').addEventListener('click', () => {
-      editCard.classList.add('hidden');
+      editCard.close();
     });
     document.getElementById('tabBtnProfile').addEventListener('click', () => setEditTab('profile'));
     document.getElementById('tabBtnHistory').addEventListener('click', () => setEditTab('history'));
